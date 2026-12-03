@@ -1,53 +1,54 @@
-name: Build Catálogo Agro APK
+name: Gerar APK Catalogo Agro
 
 on:
-workflow_dispatch:
-push:
-branches:
-- main
+  workflow_dispatch:
+  push:
+    branches:
+      - main
 
 jobs:
-build:
-runs-on: ubuntu-latest
+  build:
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Baixar repositório
-    uses: actions/checkout@v4
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
 
-  - name: Configurar Java 17
-    uses: actions/setup-java@v4
-    with:
-      distribution: temurin
-      java-version: '17'
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
-  - name: Instalar Gradle 8.9
-    uses: gradle/actions/setup-gradle@v4
-    with:
-      gradle-version: '8.9'
+      - name: Instalar Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-  - name: Localizar projeto Android
-    run: |
-      SETTINGS=$(find . -name settings.gradle.kts -not -path '*/.gradle/*' | head -n 1)
+      - name: Extrair projeto Android
+        run: |
+          mkdir -p projeto
+          unzip -o CatalogoAgro_ProjetoAndroid.zip -d projeto
 
-      if [ -z "$SETTINGS" ]; then
-        echo "Arquivo settings.gradle.kts não encontrado!"
-        exit 1
-      fi
+      - name: Localizar projeto
+        run: |
+          SETTINGS=$(find projeto -name settings.gradle.kts | head -n 1)
 
-      PROJECT_DIR=$(dirname "$SETTINGS")
-      echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          if [ -z "$SETTINGS" ]; then
+            echo "ERRO: Projeto Android nao encontrado"
+            exit 1
+          fi
 
-  - name: Verificar Gradle
-    run: gradle --version
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> $GITHUB_ENV
 
-  - name: Compilar aplicativo
-    run: |
-      cd "$PROJECT_DIR"
-      gradle --no-daemon assembleDebug
+      - name: Compilar APK
+        run: |
+          cd "$PROJECT_DIR"
+          gradle --no-daemon assembleDebug
 
-  - name: Disponibilizar APK
-    uses: actions/upload-artifact@v4
-    with:
-      name: CatalogoAgro-APK
-      path: '**/app/build/outputs/apk/debug/app-debug.apk'
-      if-no-files-found: error
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CatalogoAgro-APK
+          path: projeto/**/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
