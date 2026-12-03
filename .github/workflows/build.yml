@@ -1,54 +1,85 @@
 name: Gerar APK Catalogo Agro
 
 on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
+workflow_dispatch:
+push:
+branches:
+- main
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+build:
+runs-on: ubuntu-latest
 
-    steps:
-      - name: Baixar repositorio
-        uses: actions/checkout@v4
+steps:
+  - name: Baixar repositorio
+    uses: actions/checkout@v4
 
-      - name: Configurar Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+  - name: Configurar Java 17
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: '17'
 
-      - name: Instalar Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+  - name: Instalar Gradle 8.9
+    uses: gradle/actions/setup-gradle@v4
+    with:
+      gradle-version: '8.9'
 
-      - name: Extrair projeto Android
-        run: |
-          mkdir -p projeto
-          unzip -o CatalogoAgro_ProjetoAndroid.zip -d projeto
+  - name: Extrair projeto Android
+    run: |
+      mkdir -p projeto
+      unzip -o CatalogoAgro_ProjetoAndroid.zip -d projeto
 
-      - name: Localizar projeto
-        run: |
-          SETTINGS=$(find projeto -name settings.gradle.kts | head -n 1)
+  - name: Localizar projeto
+    run: |
+      SETTINGS=$(find projeto -name settings.gradle.kts | head -n 1)
 
-          if [ -z "$SETTINGS" ]; then
-            echo "ERRO: Projeto Android nao encontrado"
-            exit 1
-          fi
+      if [ -z "$SETTINGS" ]; then
+        echo "Projeto Android nao encontrado"
+        exit 1
+      fi
 
-          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> $GITHUB_ENV
+      echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> $GITHUB_ENV
 
-      - name: Compilar APK
-        run: |
-          cd "$PROJECT_DIR"
-          gradle --no-daemon assembleDebug
+  - name: Corrigir compatibilidade Java e Kotlin
+    run: |
+      python3 - <<'PY'
+      import os
+      from pathlib import Path
 
-      - name: Disponibilizar APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: CatalogoAgro-APK
-          path: projeto/**/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+      p = Path(os.environ["PROJECT_DIR"]) / "app" / "build.gradle.kts"
+      s = p.read_text()
+
+      if "compileOptions {" not in s:
+          pos = s.rfind("\n}")
+          if pos < 0:
+              raise SystemExit("Bloco android nao encontrado")
+
+          block = """
+          compileOptions {
+              sourceCompatibility = JavaVersion.VERSION_17
+              targetCompatibility = JavaVersion.VERSION_17
+          }
+
+          kotlinOptions {
+              jvmTarget = "17"
+          }
+          """
+
+          s = s[:pos] + "\n" + block + s[pos:]
+          p.write_text(s)
+
+      print(p.read_text())
+      PY
+
+  - name: Compilar APK
+    run: |
+      cd "$PROJECT_DIR"
+      gradle --no-daemon assembleDebug
+
+  - name: Disponibilizar APK
+    uses: actions/upload-artifact@v4
+    with:
+      name: CatalogoAgro-APK
+      path: projeto/**/app/build/outputs/apk/debug/app-debug.apk
+      if-no-files-found: error
